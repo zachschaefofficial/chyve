@@ -108,6 +108,13 @@ let currentUser = null;
 let screen = 'landing';     // landing | login | signup | app
 let appView = 'path';       // browse | path | schedule | shop | profile | learn | leaderboard
 let scheduleWeekOffset = 0;
+let selectedScheduleDays = new Set();
+let scheduleDragStart = -1;
+let scheduleDragActive = false;
+let scheduleDragListenerBound = false;
+let scheduleBrowseMode = false;
+let schedulePickerRecipeId = null;
+let schedulePickerDays = new Set();
 let rewardNotifications = [];
 let activeThemeUser = '';
 let avatarOpen = false;
@@ -1220,9 +1227,9 @@ function dishNodeHTML(dish, opts){
   const PHOTO_ASPECT = 3/2; // width:height — thumbnails match photo aspect ratio
   const height = Math.round(size / PHOTO_ASPECT);
   const stateClass = opts.locked ? 'locked' : (opts.done ? 'done' : (opts.current ? 'current' : ''));
-  const clickAttr = opts.buyable ? ` onclick="purchasePathRecipe('${jsStr(String(dish.id))}')"` : (opts.clickable ? ` onclick="openDish('${jsStr(String(dish.id))}')"` : '');
+  const clickAttr = opts.clickable ? ` onclick="openDish('${jsStr(String(dish.id))}')"` : '';
   return `<div class="dish-node" style="width:${size}px;">
-    <button ${opts.locked&&!opts.buyable?'disabled':''}${clickAttr} class="dish-circle-btn ${stateClass}${opts.buyable?' buyable':''}" style="width:${size}px;height:${height}px;">
+    <button ${opts.locked?'disabled':''}${clickAttr} class="dish-circle-btn ${stateClass}" style="width:${size}px;height:${height}px;">
       ${dishNodePhoto(dish, height)}
     </button>
     ${opts.done ? `<div class="done-badge">${checkIconSVG()}</div>` : ''}
@@ -2051,21 +2058,72 @@ function renderApp(){
     </div>
     </section>
     ${renderRewardOverlay()}
+    ${renderScheduleRecipeModal()}
     ${socialNotice ? `<div class="social-toast">${esc(socialNotice)}</div>` : ''}
   </div>
   `;
 }
 function renderShop(s){ return `<div class="shop-page"><div class="shop-hero"><div><span class="action-eyebrow">Chyve shop</span><h2>Make it yours.</h2><p>Spend coins on a look you love, a streak flame, or a little recipe celebration.</p></div><div class="coin-wallet"><span>🪙</span><b>${s.coins}</b><small>coins</small></div></div>${renderCosmeticStore(s)}</div>`; }
-function scheduleWeekStart(){const now=new Date();const start=new Date(now.getFullYear(),now.getMonth(),now.getDate());start.setDate(start.getDate()-((start.getDay()+6)%7)+(scheduleWeekOffset*7));return start;}
+function scheduleWeekStart(){
+  const now=new Date();const start=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  start.setDate(start.getDate()-((start.getDay()+6)%7)+(scheduleWeekOffset*7));return start;
+}
 function localDateKey(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;}
-function changeScheduleWeek(delta){scheduleWeekOffset+=delta;render(false);}
-function openScheduledRecipe(id){const s=users[currentUser],dish=findDish(id);if(s&&dish&&!dishCompleted(s,dish.id)&&isDishPathLocked(s,dish)){switchAppView('path');showNotice('That recipe is planned. Unlock it from the path when you are ready.');return;}switchAppView('path');openDish(id);}
-function setScheduledRecipe(dateKey,recipeId){const s=users[currentUser];if(!s)return;ensureProgressState(s);const id=String(recipeId||'');if(id&&findDish(id))s.mealSchedule[dateKey]=id;else delete s.mealSchedule[dateKey];syncUserProfile(currentUser,s);render(false);}
+function changeScheduleWeek(delta){scheduleWeekOffset+=delta;selectedScheduleDays.clear();render(false);}
+function openScheduledRecipe(id){const s=users[currentUser],dish=findDish(id);if(s&&dish&&!dishCompleted(s,dish.id)&&isDishPathLocked(s,dish)){switchAppView('path');showNotice('That recipe is planned. It will open as you progress along your path.');return;}switchAppView('path');openDish(id);}
+function refreshScheduleSelection(){document.querySelectorAll('.schedule-day').forEach(card=>card.classList.toggle('selected',selectedScheduleDays.has(card.dataset.date)));}
+function startScheduleDrag(event,index){
+  if((event.button!==undefined&&event.button!==0)||event.target.closest('button,a,select,input'))return;
+  scheduleDragActive=true;scheduleDragStart=index;
+  const cards=[...document.querySelectorAll('.schedule-day')];selectedScheduleDays=new Set(cards[index]?[cards[index].dataset.date]:[]);refreshScheduleSelection();
+}
+function extendScheduleDrag(index){
+  if(!scheduleDragActive)return;const cards=[...document.querySelectorAll('.schedule-day')];
+  const lo=Math.min(scheduleDragStart,index),hi=Math.max(scheduleDragStart,index);
+  selectedScheduleDays=new Set(cards.slice(lo,hi+1).map(card=>card.dataset.date));refreshScheduleSelection();
+}
+function finishScheduleDrag(){if(!scheduleDragActive)return;scheduleDragActive=false;scheduleDragStart=-1;render(false);}
+function clearScheduleSelection(){selectedScheduleDays.clear();render(false);}
+function toggleScheduleDay(dateKey){if(selectedScheduleDays.has(dateKey))selectedScheduleDays.delete(dateKey);else selectedScheduleDays.add(dateKey);render(false);}
+function browseForSchedule(){scheduleBrowseMode=true;switchAppView('browse');}
+function leaveScheduleBrowse(){scheduleBrowseMode=false;switchAppView('schedule');}
+function openScheduleRecipePicker(id){
+  schedulePickerRecipeId=String(id);schedulePickerDays=new Set(selectedScheduleDays);
+  if(!schedulePickerDays.size)schedulePickerDays.add(localDateKey(scheduleWeekStart()));render(false);
+}
+function toggleSchedulePickerDay(dateKey){if(schedulePickerDays.has(dateKey))schedulePickerDays.delete(dateKey);else schedulePickerDays.add(dateKey);render(false);}
+function closeScheduleRecipePicker(){schedulePickerRecipeId=null;schedulePickerDays.clear();render(false);}
+function saveScheduleRecipeSelection(){
+  const s=users[currentUser],id=String(schedulePickerRecipeId||'');
+  if(!s||!id||!schedulePickerDays.size){showNotice('Choose at least one day for this recipe.');return;}
+  ensureProgressState(s);schedulePickerDays.forEach(date=>{s.mealSchedule[date]=id;});
+  const count=schedulePickerDays.size;syncUserProfile(currentUser,s);schedulePickerRecipeId=null;schedulePickerDays.clear();
+  selectedScheduleDays.clear();scheduleBrowseMode=false;switchAppView('schedule');
+  const dish=findDish(id);showNotice(`${dish?dish.name:'Recipe'} scheduled for ${count} day${count===1?'':'s'}.`);
+}
 function renderSchedule(s){
-  ensureProgressState(s);const start=scheduleWeekStart();const days=Array.from({length:7},(_,i)=>{const date=new Date(start);date.setDate(start.getDate()+i);const key=localDateKey(date);return{date,key,recipe:findDish(s.mealSchedule[key])};});
-  const planned=days.filter(d=>d.recipe).length;const end=days[6].date;const range=start.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' – '+end.toLocaleDateString(undefined,{month:'short',day:'numeric'});
-  const todayKey=localDateKey(new Date());
-  return `<div class="schedule-page"><header class="schedule-heading"><div><span class="action-eyebrow">Weekly meal plan</span><h2>What’s cooking?</h2><p>Choose a recipe for any day. Your plan is saved to your Chyve account.</p></div><div class="schedule-progress"><b>${planned}/7</b><small>days planned</small></div></header><section class="schedule-calendar"><div class="schedule-calendar-head"><div><span class="schedule-kicker">YOUR WEEK</span><h3>${range}</h3></div><div class="schedule-week-controls"><button type="button" aria-label="Previous week" onclick="changeScheduleWeek(-1)">←</button><button type="button" onclick="scheduleWeekOffset=0;render(false)" ${scheduleWeekOffset===0?'disabled':''}>This week</button><button type="button" aria-label="Next week" onclick="changeScheduleWeek(1)">→</button></div></div><div class="schedule-grid">${days.map(({date,key,recipe})=>`<article class="schedule-day${key===todayKey?' today':''}${recipe?' has-recipe':''}"><div class="schedule-day-head"><span>${date.toLocaleDateString(undefined,{weekday:'short'}).toUpperCase()}</span><b>${date.getDate()}</b></div>${recipe?`<div class="schedule-recipe-photo">${recipe.photo?`<img src="${esc(safePhotoSrc(recipe.photo))}" alt="">`:`<span>${recipe.emoji||'🍽️'}</span>`}</div><div class="schedule-recipe-name">${esc(recipe.name)}</div><small class="schedule-recipe-meta">${esc(recipe.time||'')} · ${recipe.xp||0} XP</small>`:`<div class="schedule-empty"><span>＋</span><small>Choose a dish</small></div>`}<label class="schedule-select-label" for="schedule-${key}">${recipe?'Change recipe':'Plan a recipe'}</label><select id="schedule-${key}" aria-label="Recipe for ${date.toLocaleDateString(undefined,{weekday:'long'})}" onchange="setScheduledRecipe('${key}',this.value)"><option value="">${recipe?'Remove from plan':'Choose a recipe'}</option>${DISHES.map(d=>`<option value="${esc(String(d.id))}" ${recipe&&String(recipe.id)===String(d.id)?'selected':''}>${esc(d.name)}</option>`).join('')}</select>${recipe?`<button type="button" class="schedule-open-recipe" onclick="openScheduledRecipe('${jsStr(String(recipe.id))}')">View recipe <span>↗</span></button>`:''}</article>`).join('')}</div></section><p class="schedule-note">Plans are just for you. Update a day any time as your week changes.</p></div>`;
+  if(!scheduleDragListenerBound){window.addEventListener('pointerup',finishScheduleDrag);window.addEventListener('pointercancel',finishScheduleDrag);scheduleDragListenerBound=true;}
+  ensureProgressState(s);
+  const start=scheduleWeekStart();
+  const days=Array.from({length:7},(_,i)=>{const date=new Date(start);date.setDate(start.getDate()+i);const key=localDateKey(date);return{date,key,recipe:findDish(s.mealSchedule[key])};});
+  const planned=days.filter(d=>d.recipe).length;
+  const end=days[6].date;
+  const range=start.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' – '+end.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+  const todayKey=localDateKey(new Date()),selectedCount=selectedScheduleDays.size;
+  return `<div class="schedule-page">
+    <header class="schedule-heading"><div><span class="action-eyebrow">Weekly meal plan</span><h2>What’s cooking?</h2><p>Drag across days to plan several at once. Choose your recipe in Browse.</p></div><div class="schedule-progress"><b>${planned}/7</b><small>days planned</small></div></header>
+    <section class="schedule-calendar">
+      <div class="schedule-calendar-head"><div><span class="schedule-kicker">YOUR WEEK</span><h3>${range}</h3></div><div class="schedule-week-controls"><button type="button" aria-label="Previous week" onclick="changeScheduleWeek(-1)">←</button><button type="button" onclick="scheduleWeekOffset=0;selectedScheduleDays.clear();render(false)" ${scheduleWeekOffset===0?'disabled':''}>This week</button><button type="button" aria-label="Next week" onclick="changeScheduleWeek(1)">→</button></div></div>
+      <div class="schedule-actions"><span>${selectedCount?`${selectedCount} day${selectedCount===1?'':'s'} selected`:'Select one day or drag across several'}</span><div>${selectedCount?'<button type="button" class="btn btn-ghost btn-small" onclick="clearScheduleSelection()">Clear</button>':''}<button type="button" class="btn btn-primary" onclick="browseForSchedule()">${selectedCount?'Choose a recipe for '+selectedCount+' days':'Browse recipes'} <span>↗</span></button></div></div>
+      <div class="schedule-grid">${days.map(({date,key,recipe},i)=>`<article class="schedule-day${key===todayKey?' today':''}${recipe?' has-recipe':''}${selectedScheduleDays.has(key)?' selected':''}" data-date="${key}" tabindex="0" aria-label="${date.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}${recipe?`, ${recipe.name}`:''}" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();toggleScheduleDay('${key}')}" onpointerdown="startScheduleDrag(event,${i})" onpointerenter="extendScheduleDrag(${i})"><div class="schedule-day-head"><span>${date.toLocaleDateString(undefined,{weekday:'short'}).toUpperCase()}</span><b>${date.getDate()}</b></div>${recipe?`<div class="schedule-recipe-photo">${recipe.photo?`<img src="${esc(safePhotoSrc(recipe.photo))}" alt="">`:`<span>${recipe.emoji||'🍽️'}</span>`}</div><div class="schedule-recipe-name">${esc(recipe.name)}</div><small class="schedule-recipe-meta">${esc(recipe.time||'')} · ${recipe.xp||0} XP</small><button type="button" class="schedule-open-recipe" onclick="event.stopPropagation();openScheduledRecipe('${jsStr(String(recipe.id))}')">View recipe <span>↗</span></button>`:`<div class="schedule-empty"><span>＋</span><small>Choose a dish</small></div><div class="schedule-day-empty-label">No recipe planned</div>`}</article>`).join('')}</div>
+    </section><p class="schedule-note">Plans are saved to your account. Drag over dates, then pick one recipe to fill them together.</p>
+  </div>`;
+}
+function renderScheduleRecipeModal(){
+  if(!schedulePickerRecipeId)return '';const dish=findDish(schedulePickerRecipeId);if(!dish)return '';
+  const start=scheduleWeekStart();const days=Array.from({length:7},(_,i)=>{const date=new Date(start);date.setDate(start.getDate()+i);return{date,key:localDateKey(date)};});
+  const count=schedulePickerDays.size;
+  return `<div class="schedule-picker-backdrop" role="presentation" onclick="if(event.target===this)closeScheduleRecipePicker()"><section class="schedule-picker-modal" role="dialog" aria-modal="true" aria-labelledby="schedule-picker-title"><button type="button" class="schedule-picker-close" aria-label="Close" onclick="closeScheduleRecipePicker()">×</button><span class="action-eyebrow">Add to your week</span><h2 id="schedule-picker-title">Schedule ${esc(dish.name)}</h2><p>Choose the days you want to make this recipe.</p><div class="schedule-picker-days">${days.map(({date,key})=>`<button type="button" class="schedule-picker-day${schedulePickerDays.has(key)?' selected':''}" onclick="toggleSchedulePickerDay('${key}')"><span>${date.toLocaleDateString(undefined,{weekday:'short'}).toUpperCase()}</span><b>${date.getDate()}</b></button>`).join('')}</div><div class="schedule-picker-footer"><span>${count} day${count===1?'':'s'} selected</span><button type="button" class="btn btn-primary" onclick="saveScheduleRecipeSelection()" ${count?'':'disabled'}>Schedule for ${count} day${count===1?'':'s'}</button></div></section></div>`;
 }
 
 function renderRewardOverlay(){
@@ -2358,6 +2416,7 @@ function renderOverviewPage(dish, s){
         </div>
         ${done ? '<p class="done-note">You have cooked this before — feel free to make it again.</p>' : ''}
         ${renderMacroCard(dish)}
+        <button type="button" class="btn btn-ghost recipe-schedule-action" onclick="openScheduleRecipePicker('${jsStr(String(dish.id))}')">Schedule for ${Math.max(1,selectedScheduleDays.size)} day${Math.max(1,selectedScheduleDays.size)===1?'':'s'} <span>▦</span></button>
         <button type="button" class="btn btn-gold" onclick="startCooking()">${done ? 'View recipe again' : 'Start cooking'} →</button>
         ${currentUserIsAdmin() && dish.community ? `<button type="button" class="btn btn-ghost btn-take-down" onclick="takeDownRecipe('${jsStr(String(dish.id))}')">Take down recipe</button>` : ''}
       </div>
@@ -2917,7 +2976,7 @@ function renderCompletedPage(s){
       <h2>Recipe completed!</h2>
       <p class="completed-sub">You cooked <b>${dish.name}</b>. That’s a meal well made.</p>
       <div class="completion-xp-card"><span>XP EARNED</span><strong>+${dish.xp}</strong><small>Keep cooking to grow your streak</small></div>
-      <div class="completion-coins-card"><span>🪙</span><b>+${lastCompletion.coinsEarned || 20} coins</b><small>Spend them in the Chyve shop or unlock a recipe ahead.</small></div>
+      <div class="completion-coins-card"><span>🪙</span><b>+${lastCompletion.coinsEarned || 20} coins</b><small>Spend them in the Chyve shop on styles and celebrations.</small></div>
       <div class="completion-streak-card"><span>🔥</span><div><b>${s.streak}-day cooking streak</b><small>Your kitchen showed up today. Keep it going.</small></div></div>
       ${completionsText(dish.id) ? `<p class="completed-sub">${completionsText(dish.id)} so far</p>` : ''}
       ${leveledUp ? `<p class="completed-level">You have grown into a ${LEVELS[newLevelIdx].name}!</p>` : ''}
@@ -2948,7 +3007,7 @@ function renderPath(s){
   let html = `
     <div style="text-align:center;margin-bottom:8px;">
       <h2 style="color:var(--text-light);margin-bottom:8px;">Your path through Chyve</h2>
-      <p style="color:var(--text-dim);">Cook a dish in each row to move ahead, or use coins to unlock a recipe anywhere on the path.</p>
+      <p style="color:var(--text-dim);">Cook any dish in a row to unlock the next row. One dish from the final row opens the next level.</p>
     </div>
     <div class="path-container">
       <div class="path-bg-decor">${pathBackgroundDecorSVG()}</div>
@@ -2974,12 +3033,10 @@ function renderPath(s){
       const done = s.completed.includes(dish.id);
       const dLvl = dishLevel(dish);
       const locked = isDishPathLocked(s,dish);
-      const price = recipeCoinPrice(dish);
-      const buyable = locked && !dish.community;
       const current = !locked && !done && suggested && suggested.id === dish.id;
       html += dishNodeHTML(dish, {
-        size:140, done, locked, current, clickable: !locked, buyable,
-        statusText: buyable ? `🪙 ${price} · Unlock` : (locked ? 'Locked' : (done ? 'Cooked' : (current ? 'Up next' : ''))),
+        size:140, done, locked, current, clickable: !locked,
+        statusText: locked ? 'Locked' : (done ? 'Cooked' : (current ? 'Up next' : '')),
         statusClass: locked ? 'locked' : (done ? 'done' : (current ? 'ready' : ''))
       });
     });
@@ -2990,13 +3047,6 @@ function renderPath(s){
   return html;
 }
 function isDishPathLocked(s,dish){const lvl=unlockedLevelIndex(s);const purchased=(s.unlockedRecipes||[]).includes(String(dish.id));return !purchased&&(dishLevel(dish)>lvl||(dishLevel(dish)===lvl&&dish.group>currentPathGroup(s)));}
-function recipeCoinPrice(dish){ return 35 + dishLevel(dish)*15 + Math.max(0,Number(dish.group)||0)*5; }
-function purchasePathRecipe(id){
-  const s=users[currentUser], dish=findDish(id); if(!s||!dish||dish.community)return;
-  ensureProgressState(s); const key=String(dish.id); if(s.unlockedRecipes.includes(key)){openDish(key);return;}
-  const cost=recipeCoinPrice(dish); if(s.coins<cost){showNotice(`You need ${cost-s.coins} more coins to unlock ${dish.name}.`);switchAppView('shop');return;}
-  s.coins-=cost; s.unlockedRecipes.push(key); syncUserProfile(currentUser,s); showNotice(`${dish.name} unlocked!`); render(false);
-}
  
 function playIconSVG(){
   return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -3285,7 +3335,12 @@ async function voteWeeklyChallenge(entryId){
 }
 
 function renderBrowse(s){
-  const head = pageCornerHead(
+  const head = scheduleBrowseMode ? pageCornerHead(
+    'Choose a recipe',
+    'Select a dish to add it to your chosen days. You can select the days on your schedule or in the next step.',
+    'Back to schedule',
+    'leaveScheduleBrowse()'
+  ) : pageCornerHead(
     'Browse recipes',
     'Cook any approved community recipe for 20 XP. Tap a dish to open it the same way as the path.',
     'Upload recipe',
