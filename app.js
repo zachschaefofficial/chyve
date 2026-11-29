@@ -46,7 +46,6 @@ const BADGES = [
   {id:'lvl3', name:'Bloom Graduate', desc:'Finish every Bloom-level dish (9 recipes)', check:s=>DISHES.filter(d=>dishLevel(d)===3).every(d=>s.completed.includes(d.id))},
   {id:'lvl4', name:'Harvest Graduate', desc:'Finish every Harvest-level dish (9 recipes)', check:s=>DISHES.filter(d=>dishLevel(d)===4).every(d=>s.completed.includes(d.id))},
   {id:'lvl5', name:'Sage Graduate', desc:'Finish every Sage-level dish (9 recipes)', check:s=>DISHES.filter(d=>dishLevel(d)===5).every(d=>s.completed.includes(d.id))},
-  {id:'learner', name:'Kitchen Scholar', desc:'Visit the Learn page', check:s=>s.visitedLearn},
   {id:'vintner', name:'Master Sage', desc:'Reach the top level', check:s=>levelIndex(s.xp)>=LEVELS.length-1},
   {id:'xp500', name:'Rising Star', desc:'Earn 500 total XP', check:s=>s.xp>=500},
   {id:'xp1000', name:'XP All-Star', desc:'Earn 1,000 total XP', check:s=>s.xp>=1000},
@@ -106,7 +105,7 @@ const COSMETICS = [
 const users = {};      // { username: { username, email, password, xp, streak, completed:[], completionDates:[], badges:[], currentGroup:0, checks:{} } }
 let currentUser = null;
 let screen = 'landing';     // landing | login | signup | app
-let appView = 'path';       // browse | path | schedule | shop | profile | learn | leaderboard
+let appView = 'home';       // home | browse | path | schedule | shop | profile | leaderboard
 let scheduleWeekOffset = 0;
 let selectedScheduleDays = new Set();
 let scheduleDragStart = -1;
@@ -122,7 +121,6 @@ let activeDishId = null;    // dish currently open in the recipe flow
 let dishStage = 'overview'; // overview | cooking | checking | denied | completed
 let lastCompletion = null;  // { dish, leveledUp, newLevelIdx, newBadges } for the completed page
 let activeYieldAmount = null; // currently selected serving amount for the dish in the cooking page
-let learnToolFocus = null;  // tool id to scroll/highlight on Learn page
 let leaderboardRows = null;   // cached rows for the Leaderboard tab
 let leaderboardLoading = false;
 let socialIndex = {};         // username -> public card from Firestore index doc
@@ -1055,12 +1053,12 @@ function navSnapshot(){
     profileOrigin: profileOrigin
   };
 }
-const ROUTE_VIEWS = new Set(['path','browse','shop','schedule','learn','challenges','leaderboard','groups','upload','profile','admin']);
+const ROUTE_VIEWS = new Set(['home','path','browse','shop','schedule','challenges','leaderboard','groups','upload','profile','admin']);
 function routeForSnapshot(snap){
   if(snap.screen === 'login') return '/login';
   if(snap.screen === 'signup') return '/signup';
   if(snap.screen !== 'app') return '/';
-  const view = ROUTE_VIEWS.has(snap.appView) ? snap.appView : 'path';
+  const view = ROUTE_VIEWS.has(snap.appView) ? snap.appView : 'home';
   if(view === 'profile') return '/profile' + (snap.viewingUser ? '/' + encodeURIComponent(snap.viewingUser) : '');
   return '/' + view;
 }
@@ -1069,13 +1067,14 @@ function snapshotFromLocation(){
     try { return decodeURIComponent(part); } catch(e) { return part; }
   });
   const route = (parts[0] || '').toLowerCase();
-  if(!route) return { chyve:1, screen:'landing', appView:'path' };
-  if(route === 'login' || route === 'signup') return { chyve:1, screen:route, appView:'path' };
+  if(!route) return { chyve:1, screen:'landing', appView:'home' };
+  if(route === 'login' || route === 'signup') return { chyve:1, screen:route, appView:'home' };
   if(ROUTE_VIEWS.has(route)) return {
     chyve:1, screen:'app', appView:route,
     viewingUser: route === 'profile' && parts[1] ? parts[1] : null
   };
-  return { chyve:1, screen:'landing', appView:'path' };
+  if(route === 'learn') return { chyve:1, screen:'app', appView:'home' };
+  return { chyve:1, screen:'landing', appView:'home' };
 }
 function syncHistory(){
   if(restoringFromHistory || !window.history || !history.pushState) return;
@@ -1097,14 +1096,14 @@ function syncHistory(){
 }
 function applyNavSnapshot(st){
   screen = st.screen || 'landing';
-  appView = st.appView === 'recipe' ? 'path' : (st.appView || 'path');
+  appView = st.appView === 'learn' ? 'home' : (st.appView === 'recipe' ? 'path' : (st.appView || 'home'));
   activeDishId = st.activeDishId || null;
   dishStage = st.dishStage === 'cooking' ? 'cooking' : 'overview';
   viewingUser = st.viewingUser || null;
   activeGroupId = st.activeGroupId || null;
   profileOrigin = st.profileOrigin || profileOrigin;
   adminUserId = st.adminUserId || null;
-  if(appView === 'admin' && !currentUserIsAdmin()){ appView = 'path'; adminUserId = null; }
+  if(appView === 'admin' && !currentUserIsAdmin()){ appView = 'home'; adminUserId = null; }
   avatarOpen = false;
   completionPhoto = '';
   lastCompletion = null;
@@ -1185,6 +1184,7 @@ function communityDishFromCloud(raw){
     community: true,
     author: raw.author || '',
     authorUid: raw.authorUid || '',
+    createdAt: raw.createdAt && typeof raw.createdAt.toMillis === 'function' ? raw.createdAt.toMillis() : (Number(raw.createdAt || raw.createdAtMs || raw.created_at) || 0),
     approved: raw.approved === true,
     views: Number(raw.views) || 0,
     completions: Number(raw.completions) || 0,
@@ -1547,7 +1547,7 @@ function requireSignupCode(username, email, password, token){
       users[username] = { ...profile, uid: created.uid, password };
       await publishPublicCard(users[username]);
       currentUser = username;
-      screen = 'app'; appView = 'path'; activeDishId = null; dishStage = 'overview';
+      screen = 'app'; appView = 'home'; activeDishId = null; dishStage = 'overview';
       window.__authBusy = false; window.__codeStep = null;
       persistLocal(); render();
     }catch(err){
@@ -1715,7 +1715,7 @@ function handleAuthSubmit(e, mode){
         const localName = found.username;
         requireLoginCode(localName, found.account.email, function(){
           currentUser = localName;
-          screen='app'; appView='path'; activeDishId=null; dishStage='overview';
+          screen='app'; appView='home'; activeDishId=null; dishStage='overview';
           persistLocal();
           render();
         });
@@ -1758,7 +1758,7 @@ function handleAuthSubmit(e, mode){
       });
     return false;
   }
-  screen='app'; appView='path'; activeDishId=null; dishStage='overview';
+  screen='app'; appView='home'; activeDishId=null; dishStage='overview';
   persistLocal();
   render();
   return false;
@@ -1883,7 +1883,7 @@ async function enterWithGoogleUser(gUser){
   window.__authBusy = false;
   window.__authError = '';
   screen = 'app';
-  appView = 'path';
+  appView = 'home';
   activeDishId = null;
   dishStage = 'overview';
   render();
@@ -1973,7 +1973,7 @@ async function loginFromCloud(identifier, password){
       currentUser = username;
       window.__authBusy = false;
       window.__authError = '';
-      screen = 'app'; appView = 'path'; activeDishId = null; dishStage = 'overview';
+      screen = 'app'; appView = 'home'; activeDishId = null; dishStage = 'overview';
       persistLocal();
       render();
     };
@@ -2009,14 +2009,14 @@ function renderApp(){
   return `
   <div class="app-shell">
     <aside class="app-sidebar">
-      <div class="sidebar-brand" onclick="switchAppView('path')"><span class="sidebar-brand-mark">✳</span><b>chyve</b></div>
+      <div class="sidebar-brand" onclick="switchAppView('home')"><span class="sidebar-brand-mark">✳</span><b>chyve</b></div>
       <div class="sidebar-caption">YOUR KITCHEN</div>
       <nav class="sidebar-nav" aria-label="Main navigation">
+        <button type="button" class="side-link ${appView==='home'?'active':''}" onclick="switchAppView('home')"><span>⌂</span><b>Home</b></button>
         <button type="button" class="side-link ${appView==='browse'||appView==='upload'?'active':''}" onclick="switchAppView('browse')"><span>⌕</span><b>Browse</b></button>
         <button type="button" class="side-link ${appView==='path'?'active':''}" onclick="switchAppView('path')"><span>⌁</span><b>Path</b></button>
         <button type="button" class="side-link ${appView==='schedule'?'active':''}" onclick="switchAppView('schedule')"><span>▦</span><b>Schedule</b></button>
         <button type="button" class="side-link ${appView==='shop'?'active':''}" onclick="switchAppView('shop')"><span>✦</span><b>Shop</b><small>🪙 ${s.coins}</small></button>
-        <button type="button" class="side-link ${appView==='learn'?'active':''}" onclick="switchAppView('learn')"><span>⌑</span><b>Learn</b></button>
         <button type="button" class="side-link ${appView==='challenges'?'active':''}" onclick="switchAppView('challenges')"><span>♧</span><b>Challenges</b></button>
         <button type="button" class="side-link ${appView==='leaderboard'||appView==='groups'?'active':''}" onclick="switchAppView('leaderboard')"><span>♙</span><b>Leaderboard</b></button>
         ${currentUserIsAdmin() ? `<button type="button" class="side-link ${appView==='admin'?'active':''}" onclick="switchAppView('admin')"><span>⚙</span><b>Admin</b></button>` : ''}
@@ -2042,11 +2042,11 @@ function renderApp(){
     <div class="app-main">
       <div class="view-enter${viewShouldAnimate?' anim':''}">
       ${activeDishId && (appView==='path' || appView==='browse') ? renderDishFlow(s) : (
+        appView==='home' ? renderHome(s) :
         appView==='browse' ? renderBrowse(s) :
         appView==='path' ? renderPath(s) :
         appView==='shop' ? renderShop(s) :
         appView==='schedule' ? renderSchedule(s) :
-        appView==='learn' ? renderLearn(s) :
         appView==='challenges' ? renderChallenges(s) :
         appView==='leaderboard' ? renderLeaderboard(s) :
         appView==='groups' ? renderGroups(s) :
@@ -2063,7 +2063,23 @@ function renderApp(){
   </div>
   `;
 }
-function renderShop(s){ return `<div class="shop-page"><div class="shop-hero"><div><span class="action-eyebrow">Chyve shop</span><h2>Make it yours.</h2><p>Spend coins on a look you love, a streak flame, or a little recipe celebration.</p></div><div class="coin-wallet"><span>🪙</span><b>${s.coins}</b><small>coins</small></div></div>${renderCosmeticStore(s)}</div>`; }
+function openHomeRecipe(id){const dish=findDish(id);if(!dish)return;switchAppView(dish.community?'browse':'path');openDish(id);}
+function renderHome(s){
+  ensureProgressState(s);
+  const name=s.displayName||currentUser;
+  const recentCooked=s.completed.slice().reverse().map(id=>findDish(id)).filter(Boolean).slice(0,4);
+  const recentUploads=communityDishes.filter(d=>d.community&&((s.uid&&String(d.authorUid)===String(s.uid))||String(d.author||'').toLowerCase()===String(currentUser||'').toLowerCase())).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0)).slice(0,4);
+  const avatar=s.photo?`<img src="${esc(safePhotoSrc(s.photo))}" alt="">`:esc(String(name||'?').slice(0,1).toUpperCase());
+  const recipeCards=(rows,empty,emptyAction,emptyLabel='Explore recipes')=>rows.length?`<div class="home-recipe-grid">${rows.map((dish,i)=>`<button type="button" class="home-recipe-card" onclick="openHomeRecipe('${jsStr(String(dish.id))}')"><span class="home-recipe-image">${dish.photo?`<img src="${esc(safePhotoSrc(dish.photo))}" alt="" loading="lazy">`:`<span>${dish.emoji||'🍽️'}</span>`}<i>${String(i+1).padStart(2,'0')}</i></span><span class="home-recipe-copy"><b>${esc(dish.name)}</b><small>${esc(dish.time||'Recipe')}</small></span><span class="home-recipe-arrow">↗</span></button>`).join('')}</div>`:`<div class="home-empty"><span>${empty}</span><button type="button" onclick="${emptyAction}">${emptyLabel} <b>→</b></button></div>`;
+  const totalCooked=s.completed.length;
+  const level=LEVELS[levelIndex(s.xp)];
+  return `<div class="home-page">
+    <section class="home-welcome"><div class="home-welcome-glow"></div><div class="home-welcome-copy"><span class="action-eyebrow">YOUR KITCHEN, AT A GLANCE</span><h1>Welcome back, ${esc(name)}.</h1><p>Every meal is a little progress. See what you’ve been cooking lately.</p><div class="home-quick-stats"><div><span>✦</span><b>${Number(s.xp)||0}</b><small>total XP</small></div><div><span>◉</span><b>${Number(s.coins)||0}</b><small>coins</small></div><div><span class="home-stat-flame" aria-hidden="true"></span><b>${s.streak}</b><small>day streak</small></div></div></div><button type="button" class="home-profile-card" onclick="openProfile('${jsStr(currentUser)}')"><span class="home-avatar ${equippedAvatarClass(s)}" style="${equippedAvatarStyle(s)}">${avatar}</span><span class="home-profile-info"><small>YOUR PROFILE</small><b>${esc(name)}</b><i>${esc(level.name)} · ${totalCooked} cooked</i></span><span class="home-profile-arrow">↗</span></button></section>
+    <section class="home-section"><div class="home-section-head"><div><span class="action-eyebrow">FROM YOUR KITCHEN</span><h2>Recently cooked</h2></div><button type="button" class="home-section-link" onclick="switchAppView('path')">View your path <b>→</b></button></div>${recipeCards(recentCooked,'Your first dish is waiting.','switchAppView(\'browse\')')}</section>
+    <section class="home-section home-upload-section"><div class="home-section-head"><div><span class="action-eyebrow">SHARED WITH THE COMMUNITY</span><h2>Recently uploaded</h2></div><button type="button" class="home-section-link" onclick="switchAppView('upload')">Share a recipe <b>→</b></button></div>${recipeCards(recentUploads,'Your published recipes will show up here.','switchAppView(\'upload\')','Share a recipe')}</section>
+  </div>`;
+}
+function renderShop(s){ return `<div class="shop-page"><div class="shop-hero"><div><span class="action-eyebrow">CHYVE STUDIO</span><h2>Make it feel like yours.</h2><p>Preview each style in your kitchen before you spend a coin.</p></div><div class="coin-wallet"><span>🪙</span><b>${s.coins}</b><small>coins to spend</small></div></div>${renderCosmeticStore(s)}</div>`; }
 function scheduleWeekStart(){
   const now=new Date();const start=new Date(now.getFullYear(),now.getMonth(),now.getDate());
   start.setDate(start.getDate()-((start.getDay()+6)%7)+(scheduleWeekOffset*7));return start;
@@ -2184,6 +2200,16 @@ function equippedAvatarStyle(person){
   const item=COSMETICS.find(c=>c.id===(person&&person.equippedCosmetics||{}).outline);
   return item&&item.color?`--outline-color:${item.color};`:'';
 }
+function cosmeticPreview(item,s){
+  if(item.type==='theme')return `<div class="cosmetic-preview theme-preview ${s.themeMode==='dark'?'dark':'light'}" style="--preview-accent:${item.color}"><div class="theme-preview-sidebar"><i></i><i></i><i></i><i></i></div><div class="theme-preview-main"><div class="theme-preview-top"><i></i><i></i><i></i></div><div class="theme-preview-welcome"><b>Good evening, Cook</b><span>Your kitchen, your rhythm.</span></div><div class="theme-preview-stats"><i><b>1,240</b><small>XP</small></i><i><b>86</b><small>COINS</small></i><i><b>4</b><small>STREAK</small></i></div><div class="theme-preview-recipes"><i></i><i></i><i></i></div></div><span class="theme-preview-mode">${s.themeMode==='dark'?'DARK':'LIGHT'} HOME</span></div>`;
+  if(item.type==='outline')return `<div class="cosmetic-preview outline-preview"><span class="outline-preview-avatar ${'avatar-'+item.id}" style="--outline-color:${item.color||'var(--accent)'}">${s.photo?`<img src="${esc(safePhotoSrc(s.photo))}" alt="">`:esc(String(s.displayName||currentUser||'C').slice(0,1).toUpperCase())}</span><span><b>Your profile</b><small>Level · XP · badges</small></span><i>↗</i></div>`;
+  if(item.type==='streak')return `<div class="cosmetic-preview streak-preview"><div class="streak-preview-label">YOUR CURRENT STREAK</div><span class="shop-streak-flame" style="--streak-color:${item.color||'#F07832'}"><b>12</b></span><strong>12 days</strong><small>Keep the flame going</small></div>`;
+  if(item.type==='completion'){
+    const effect=item.id==='completion-flame'?'flame':item.id==='completion-petal'?'petal':'spark';
+    return `<div class="cosmetic-preview completion-preview ${effect}"><span class="completion-preview-particle p1"></span><span class="completion-preview-particle p2"></span><span class="completion-preview-particle p3"></span><span class="completion-preview-particle p4"></span><div class="completion-preview-check">✓</div><b>Dish complete</b><small>+20 XP · beautifully done</small><i>+20 XP</i></div>`;
+  }
+  return '';
+}
 function renderCosmeticStore(s){
   if(!s || s.username !== currentUser) return '';
   ensureProgressState(s);
@@ -2191,12 +2217,11 @@ function renderCosmeticStore(s){
   const groups = [
     ['Themes', 'theme'],
     ['Profile outlines', 'outline'],
-    ['Profile effects', 'effect'],
     ['Completion effects', 'completion'],
     ['Streak flames', 'streak']
   ];
   return `<section class="cosmetic-store">
-    <div class="cosmetic-store-head"><div><h3>Make Chyve yours</h3><p>Pick a look, celebrate each recipe, and choose a flame for your streak.</p><p class="coin-earn-note">Earn 20 coins for each recipe, 8 for each challenge vote, and 15 for each challenge entry. Challenge placements add even more.</p></div></div>
+    <div class="cosmetic-store-head"><div><h3>See it in your kitchen</h3><p>Every preview shows how this style looks when it’s yours. Themes preview your whole home in the current display mode.</p><p class="coin-earn-note">Earn 20 coins for each recipe, 8 for each challenge vote, and 15 for each challenge entry. Challenge placements add even more.</p></div></div>
     <div class="theme-controls"><div><b>Display mode</b><small>Your chosen theme follows this setting.</small></div><button type="button" role="switch" aria-checked="${s.themeMode==='dark'}" class="theme-switch${s.themeMode==='dark'?' on':''}" onclick="setThemeMode('${s.themeMode==='dark'?'light':'dark'}')"><span class="theme-switch-track"><i></i></span><b>Dark mode</b><small>${s.themeMode==='dark'?'On':'Off'}</small></button><span class="theme-active-label"><i style="--theme-dot:${activeTheme&&activeTheme.color||'#2F9163'}"></i>${esc(activeTheme&&activeTheme.name||'Green')} theme</span></div>
     ${groups.map(([label,type])=>`<h4>${label}</h4><div class="cosmetic-grid">${COSMETICS.filter(item=>item.type===type).map(item=>{
       const owned = s.ownedCosmetics.includes(item.id);
@@ -2204,7 +2229,7 @@ function renderCosmeticStore(s){
       const action = equipped ? `<button type="button" class="btn btn-ghost" disabled>Equipped ✓</button>` : owned
         ? `<button type="button" class="btn btn-primary" onclick="equipCosmetic('${item.id}')">Equip</button>`
         : `<button type="button" class="btn ${s.coins>=item.cost?'btn-gold':'btn-ghost'}" onclick="purchaseCosmetic('${item.id}')">${item.cost===0?'Free':'🪙 '+item.cost+' · Unlock'}</button>`;
-      return `<article class="cosmetic-card${equipped?' equipped':''}"><span class="cosmetic-icon" style="--cosmetic-color:${item.color||'var(--accent)'}">${item.icon}</span><div><b>${esc(item.name)}</b><small>${esc(item.desc)}</small></div>${action}</article>`;
+      return `<article class="cosmetic-card${equipped?' equipped':''}">${cosmeticPreview(item,s)}<div class="cosmetic-card-copy"><b>${esc(item.name)}</b><small>${esc(item.desc)}</small></div>${action}</article>`;
     }).join('')}</div>`).join('')}
   </section>`;
 }
@@ -2228,7 +2253,7 @@ function renderMasteryProgress(person){
   }).join('')}</div></section>`;
 }
  
-function switchAppView(v, toolId){
+function switchAppView(v){
   if(v === 'admin' && !currentUserIsAdmin()) return;   // admin page is for admins only
   appView = v;
   avatarOpen = false;
@@ -2236,11 +2261,10 @@ function switchAppView(v, toolId){
   if(v === 'admin'){
     activeDishId = null;
     dishStage = 'overview';
-    learnToolFocus = null;
     adminLoad();
   }
   if(v === 'profile') viewingUser = null;
-  if(v === 'shop' || v === 'schedule') { activeDishId = null; dishStage = 'overview'; learnToolFocus = null; }
+  if(v === 'shop' || v === 'schedule') { activeDishId = null; dishStage = 'overview'; }
   if(v === 'groups') activeGroupId = null;
   if(v === 'upload'){
     recipeOutForReview = false;
@@ -2251,49 +2275,27 @@ function switchAppView(v, toolId){
   if(v === 'path' || v === 'profile'){
     activeDishId = null;
     dishStage = 'overview';
-    learnToolFocus = null;
-  } else if(v === 'learn' && currentUser){
-    users[currentUser].visitedLearn = true;
-    ensureProgressState(users[currentUser]);
-    awardEligibleBadges(users[currentUser]);
-    syncUserProfile(currentUser, users[currentUser]);
-    learnToolFocus = toolId || null;
   } else if(v === 'leaderboard' || v === 'groups'){
     activeDishId = null;
     dishStage = 'overview';
-    learnToolFocus = null;
     loadLeaderboard();
   } else if(v === 'challenges'){
     activeDishId = null;
     dishStage = 'overview';
-    learnToolFocus = null;
     loadChallengeData();
   } else if(v === 'browse'){
     activeDishId = null;
     dishStage = 'overview';
-    learnToolFocus = null;
     loadApprovedRecipes();
   } else if(v === 'upload'){
     activeDishId = null;
     dishStage = 'overview';
-    learnToolFocus = null;
+  } else if(v === 'home'){
+    activeDishId = null;
+    dishStage = 'overview';
+    if(!communityDishes.length&&!communityLoading)loadApprovedRecipes();
   }
   render();
-}
-function openLearnTool(toolId){
-  const s = users[currentUser];
-  s.visitedLearn = true;
-  ensureProgressState(s);
-  awardEligibleBadges(s);
-  syncUserProfile(currentUser, s);
-  appView = 'learn';
-  learnToolFocus = toolId;
-  avatarOpen = false;
-  render();
-  setTimeout(()=>{
-    const el = document.getElementById('tool-'+toolId);
-    if(el) el.scrollIntoView({behavior:'smooth', block:'center'});
-  }, 50);
 }
 function getCurrentGroupRecipes(s){
   const level = unlockedLevelIndex(s);
@@ -2545,7 +2547,7 @@ function renderCookingPage(dish, s){
       ${tools.length ? `
       <div class="tool-links">
         <span class="tool-links-label">Tools you'll need:</span>
-        ${tools.map(t=>`<button type="button" class="tool-link-btn" onclick="openLearnTool('${t.id}')">${t.name}</button>`).join('')}
+        ${tools.map(t=>`<span class="tool-link-btn">${t.name}</span>`).join('')}
       </div>` : ''}
       <div>
         ${yieldInfo ? renderYieldControl(dish, currentYield) : ''}
@@ -3048,38 +3050,6 @@ function renderPath(s){
 }
 function isDishPathLocked(s,dish){const lvl=unlockedLevelIndex(s);const purchased=(s.unlockedRecipes||[]).includes(String(dish.id));return !purchased&&(dishLevel(dish)>lvl||(dishLevel(dish)===lvl&&dish.group>currentPathGroup(s)));}
  
-function playIconSVG(){
-  return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M8 5.5v13l11-6.5L8 5.5z" fill="currentColor"/>
-  </svg>`;
-}
- 
-/* ---------- Learn view (kitchen tools) ---------- */
-function renderLearn(s){
-  return `
-    <div class="learn-intro">
-      <h2>Kitchen tools &amp; how to use them</h2>
-      <p>Short video guides for the equipment you'll encounter on your path. Tap a tool from any recipe's cooking page to jump straight here.</p>
-    </div>
-    <div class="learn-sections">
-      ${KITCHEN_TOOLS.map(tool=>`
-        <section id="tool-${tool.id}" class="learn-section${learnToolFocus===tool.id?' highlight':''}">
-          <h3>${tool.name}</h3>
-          <p class="learn-desc">${tool.desc}</p>
-          <div class="learn-video" aria-label="Video guide placeholder for ${tool.name}">
-            <div class="learn-video-icon">${playIconSVG()}</div>
-            <span class="learn-video-label">Video guide coming soon</span>
-          </div>
-          <div class="learn-tips">
-            <h4>Quick tips</h4>
-            <ul>${tool.tips.map(t=>`<li>${t}</li>`).join('')}</ul>
-          </div>
-        </section>
-      `).join('')}
-    </div>
-  `;
-}
- 
 /* ---------- Leaderboard view ---------- */
 function loadLeaderboard(){
   leaderboardLoading = true;
@@ -3380,11 +3350,11 @@ function loadApprovedRecipes(){
   waitRecipes().then(() => Promise.all([window.listApprovedRecipes(), refreshSocialIndex()])).then(([rows]) => {
     communityDishes = (rows || []).map(communityDishFromCloud);
     communityLoading = false;
-    if(appView === 'browse') render(false);
+    if(appView === 'browse' || appView === 'home') render(false);
   }).catch(() => {
     communityLoading = false;
     showNotice('Could not load community recipes.');
-    if(appView === 'browse') render(false);
+    if(appView === 'browse' || appView === 'home') render(false);
   });
 }
 async function takeDownRecipe(dishId){
@@ -4253,7 +4223,7 @@ async function loginLocalAfterBanCheck(username){
       currentUser = username;
       window.__authBusy = false;
       window.__authError = '';
-      screen = 'app'; appView = 'path'; activeDishId = null; dishStage = 'overview';
+      screen = 'app'; appView = 'home'; activeDishId = null; dishStage = 'overview';
       persistLocal();
       render();
     };
@@ -4504,12 +4474,11 @@ async function adminUnban(uid){
   screen = initialRoute.screen;
   appView = initialRoute.appView;
   viewingUser = initialRoute.viewingUser || null;
-  if(screen === 'landing' && currentUser){ screen = 'app'; appView = 'path'; }
+  if(screen === 'landing' && currentUser){ screen = 'app'; appView = 'home'; }
   if(screen === 'app' && !currentUser) screen = 'login';
   render();
   if(screen === 'app'){
-    if(appView === 'learn' && currentUser) users[currentUser].visitedLearn = true;
-    else if(appView === 'browse') loadApprovedRecipes();
+    if(appView === 'browse' || appView === 'home') loadApprovedRecipes();
     else if(appView === 'challenges') loadChallengeData();
     else if(appView === 'leaderboard' || appView === 'groups') loadLeaderboard();
     else if(appView === 'profile' && viewingUser) openProfile(viewingUser);
