@@ -1,0 +1,10 @@
+{
+  "appId": "app.chyve.mobile",
+  "appName": "Chyve",
+  "webDir": "build",
+  "plugins": {
+        "FirebaseAuthentication": {
+          "providers": ["google.com"]
+        }
+    }
+}

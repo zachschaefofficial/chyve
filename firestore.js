@@ -1,6 +1,36 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
-import { getFirestore, doc, setDoc, getDoc, deleteDoc, collection, getDocs, query, where, increment, updateDoc, runTransaction, onSnapshot } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
-import { getAuth, createUserWithEmailAndPassword, sendSignInLinkToEmail, GoogleAuthProvider, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
+import { Capacitor } from "@capacitor/core";
+
+import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
+
+import { initializeApp } from "firebase/app";
+
+import {
+    getFirestore,
+    doc,
+    setDoc,
+    getDoc,
+    deleteDoc,
+    collection,
+    getDocs,
+    query,
+    where,
+    increment,
+    updateDoc,
+    runTransaction,
+    onSnapshot
+} from "firebase/firestore";
+
+import {
+    getAuth,
+    initializeAuth,
+    indexedDBLocalPersistence,
+    createUserWithEmailAndPassword,
+    sendSignInLinkToEmail,
+    GoogleAuthProvider,
+    signInWithPopup,
+    signInWithCredential,
+    signOut
+} from "firebase/auth";
 // TODO: Replace the following with your app's Firebase project configuration
 // See: https://support.google.com/firebase/answer/7015592
 const firebaseConfig = {
@@ -13,10 +43,17 @@ const firebaseConfig = {
   measurementId: "G-TRYSL7YVZ5"
 };
 const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const provider = new GoogleAuthProvider();
 
+// Initialize Firebase Auth differently for native iOS
+const auth = Capacitor.isNativePlatform()
+    ? initializeAuth(app, {
+        persistence: indexedDBLocalPersistence
+    })
+    : getAuth(app);
+
+const db = getFirestore(app);
+
+const provider = new GoogleAuthProvider();
 function usernameDocId(username) {
   const value = String(username || "").trim();
   if (!value || value.startsWith("__gv_")) throw new Error("A valid username is required for this profile.");
@@ -572,19 +609,73 @@ async function sendVerificationEmail(email){
   const result = await apiSendLoginCode(cleanEmail);
   return { email: cleanEmail, token: result.token };
 }
-async function SignInWithGoogle(){
-  try {
-    console.log('Starting Google sign-in popup...');
-    const result = await signInWithPopup(auth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    const token = credential && credential.accessToken;
-    const user = result.user;
-    console.log('Google popup completed successfully.');
-    return { user, token, credential, result };
-  } catch (error) {
-    console.error('Error during sign-in:', error && error.message ? error.message : error);
-    throw error;
-  }
+async function SignInWithGoogle() {
+    try {
+        console.log("[CHYVE] Starting Google sign-in...");
+
+        let userCredential;
+
+        if (Capacitor.isNativePlatform()) {
+
+            // Native iOS Google Sign-In
+            console.log("[CHYVE] Opening native Google sign-in");
+
+            const result =
+                await FirebaseAuthentication.signInWithGoogle();
+
+            // Retrieve Google ID token
+            const idToken = result.credential?.idToken;
+
+            if (!idToken) {
+                throw new Error(
+                    "Google did not return an ID token."
+                );
+            }
+
+            // Convert Google token into Firebase credential
+            const credential = GoogleAuthProvider.credential(
+                idToken
+            );
+
+            // Authenticate Firebase JavaScript SDK
+            userCredential = await signInWithCredential(
+                auth,
+                credential
+            );
+
+        } else {
+
+            // Regular website Google sign-in
+            console.log("[CHYVE] Opening browser sign-in popup");
+
+            userCredential = await signInWithPopup(
+                auth,
+                provider
+            );
+        }
+
+        const user = userCredential.user;
+
+        console.log("[CHYVE] Sign-in successful!");
+        console.log("[CHYVE] Firebase UID:", user.uid);
+
+        return {
+            user,
+            credential: userCredential,
+            result: userCredential
+        };
+
+    } catch (error) {
+
+        console.error(
+            "[CHYVE] Google sign-in failed:",
+            error.code,
+            error.message,
+            error
+        );
+
+        throw error;
+    }
 }
 // Base URL of the Chyve backend (website/server). Override by setting
 const CHYVE_API_URL = "https://easyserver-tawny.vercel.app"

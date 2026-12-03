@@ -1908,7 +1908,6 @@ async function handleGoogleSignIn(){
     console.log(result);
     if(!user) throw new Error('Google sign-in did not return a user.');
     await enterWithGoogleUser(user);
-    window.location.replace('https://chyve.app/');
     console.log('redirecting to chyve.app after Google sign-in');
   }catch(error){
     const code = error && error.code;
