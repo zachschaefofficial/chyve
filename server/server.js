@@ -41,7 +41,7 @@ app.post("/api/upload-image", async (req, res) => {
       if (!allowedHost) return res.status(400).json({ error: "That photo URL cannot be imported." });
       source = parsed.href;
     }
-    const folders = new Set(["recipes", "completions", "challenges", "avatars"]);
+    const folders = new Set(["recipes", "completions", "challenges", "avatars", "posts"]);
     const folder = folders.has(String(req.body?.folder)) ? String(req.body.folder) : "recipes";
     const uploaded = await cloudinary.uploader.upload(source, {
       folder: `chyve/${folder}`,
