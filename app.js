@@ -1013,6 +1013,120 @@ function formatYieldLabel(dish, amount){
 function viewToken(){
   return [screen, appView, activeDishId||'', dishStage, viewingUser||'', adminUserId||'', activeGroupId||'', recipeOutForReview?'1':'0', recipeUploadStage].join('|');
 }
+function renderPrivacy(){
+  return `<main class="privacy-page">
+    <a href="/">Chyve home</a>
+    <article>
+<h1>Privacy Policy</h1>
+<p class="dates">Effective Date: December 29, 2026<br>Last Updated: December 29, 2026</p>
+<h2>1. Introduction</h2>
+<p>Welcome to Chyve (&quot;Chyve,&quot; &quot;we,&quot; &quot;our,&quot; or &quot;us&quot;). Chyve is a cooking education and community platform that allows users to learn cooking skills, discover and share recipes, complete cooking challenges, and track their progress.</p>
+<p>We respect your privacy and are committed to protecting your personal information. This Privacy Policy explains what information we collect, how we use it, how it is stored, and the circumstances under which it may be shared.</p>
+<p>By using Chyve, you agree to the practices described in this Privacy Policy.</p>
+<h2>2. Information We Collect</h2>
+<p>We may collect the following categories of information:</p>
+<h3>A. Account Information</h3>
+<p>When you create an account or sign in using Google, we may collect:</p><ul>
+<li>Name or display name.</li>
+<li>Email address.</li>
+<li>Profile picture, if provided.</li>
+<li>Unique account identifiers.</li>
+<li>Authentication information necessary to maintain your account.</li>
+</ul>
+<p>When using Google Sign-In, Chyve receives certain account information authorized by you through Google&#x27;s authentication process.</p>
+<p>We do not collect or store your Google password.</p>
+<h3>B. User-Generated Content</h3>
+<p>When using Chyve, you may voluntarily provide:</p><ul>
+<li>Recipes and cooking instructions.</li>
+<li>Images and photographs of completed dishes.</li>
+<li>Recipe descriptions and ingredient lists.</li>
+<li>Comments, usernames, and other community contributions.</li>
+<li>Other content you choose to submit.</li>
+</ul>
+<p>Content submitted publicly may be visible to other Chyve users.</p>
+<h3>C. Activity and Progress Information</h3>
+<p>To provide Chyve&#x27;s learning and gamification features, we may collect:</p><ul>
+<li>XP and achievement progress.</li>
+<li>Completed recipes and cooking challenges.</li>
+<li>Leaderboard information.</li>
+<li>User interactions and platform activity.</li>
+</ul>
+<h3>D. Technical Information</h3>
+<p>We may automatically collect certain technical information, including:</p><ul>
+<li>Device and browser information.</li>
+<li>IP address and general connection information, where available.</li>
+<li>Application usage and diagnostic information.</li>
+<li>Log data and error reports.</li>
+</ul>
+<h2>3. How We Use Your Information</h2>
+<p>We use collected information to:</p><ul>
+<li>Create and manage user accounts.</li>
+<li>Authenticate users and provide secure sign-in.</li>
+<li>Display user profiles and community contributions.</li>
+<li>Save recipes, cooking progress, XP, and achievements.</li>
+<li>Operate leaderboards and community features.</li>
+<li>Evaluate submitted recipes and cooking completions using AI-powered services.</li>
+<li>Send account verification and other necessary service-related communications.</li>
+<li>Maintain, troubleshoot, and improve Chyve.</li>
+<li>Detect abuse, fraud, and violations of our platform rules.</li>
+</ul>
+<p>We do not sell your personal information.</p>
+<h2>4. Google Sign-In and Google User Data</h2>
+<p>Chyve offers Google Sign-In as an authentication option.</p>
+<p>When you choose to sign in with Google, we may receive information such as your name, email address, profile picture, and Google account identifier, depending on the permissions you authorize.</p>
+<p>This information is used exclusively for purposes related to providing and maintaining your Chyve account.</p>
+<p>Our use of information received through Google APIs complies with the Google API Services User Data Policy, including its Limited Use requirements.</p>
+<p>Specifically:</p><ul>
+<li>We only request Google account information necessary to provide our services.</li>
+<li>We do not sell Google user data.</li>
+<li>We do not use Google user data for advertising.</li>
+<li>We do not use Google user data for purposes unrelated to providing or improving Chyve&#x27;s user-facing features.</li>
+<li>We do not transfer Google user data to third parties except as necessary to provide the service, comply with applicable law, or as otherwise permitted by Google&#x27;s policies.</li>
+</ul>
+<h2>5. Third-Party Services</h2>
+<p>Chyve uses third-party services to operate its platform and provide certain features.</p>
+<p>These services may include:</p><ul>
+<li>Firebase (Google): Used for authentication, database storage, and other application infrastructure.</li>
+<li>AI Processing Services: Used to evaluate recipes and cooking submissions and provide AI-powered functionality. Information submitted for evaluation may be processed by third-party AI providers.</li>
+<li>Email Delivery Services: Used to send account verification and other necessary communications.</li>
+</ul>
+<p>These providers may process information on our behalf to perform their respective services. Their handling of information is subject to their own privacy policies and applicable contractual obligations.</p>
+<p>We do not authorize third-party service providers to use personal information for unrelated purposes.</p>
+<h2>6. Data Storage and Security</h2>
+<p>We use third-party infrastructure providers, including Firebase, to store and manage information associated with Chyve accounts.</p>
+<p>We implement reasonable technical and organizational safeguards designed to protect personal information against unauthorized access, disclosure, alteration, or destruction.</p>
+<p>However, no online service or electronic storage system can guarantee absolute security.</p>
+<h2>7. Data Retention and Deletion</h2>
+<p>We retain personal information for as long as reasonably necessary to provide Chyve&#x27;s services, maintain account functionality, comply with legal obligations, and resolve disputes.</p>
+<p>Users may request deletion of their Chyve accounts and associated personal information by contacting us at the email address listed below.</p>
+<p>Upon receiving a verified deletion request, we will take reasonable steps to delete the associated personal information, subject to applicable legal requirements and legitimate retention needs.</p>
+<p>Certain information may remain in backups for a limited period or where retention is legally required.</p>
+<h2>8. Children&#x27;s Privacy</h2>
+<p>Chyve is not intended to knowingly collect personal information from children in violation of applicable privacy laws.</p>
+<p>If we become aware that we have collected personal information from a child in circumstances where parental consent is required but has not been obtained, we will take appropriate steps to address the situation, including deleting the information where required.</p>
+<p>Parents or legal guardians who believe their child has provided personal information to Chyve may contact us using the information below.</p>
+<h2>9. Your Privacy Rights</h2>
+<p>Depending on your location and applicable laws, you may have the right to:</p><ul>
+<li>Request access to personal information we hold about you.</li>
+<li>Request correction of inaccurate personal information.</li>
+<li>Request deletion of your personal information.</li>
+<li>Withdraw consent where processing is based on consent.</li>
+<li>Request information about how your information is used and shared.</li>
+</ul>
+<p>To exercise these rights, contact us using the information provided below.</p>
+<h2>10. Third-Party Links</h2>
+<p>Chyve may contain links to external websites or services. We are not responsible for the privacy practices or content of third-party websites.</p>
+<p>We encourage users to review the privacy policies of any external services they visit.</p>
+<h2>11. Changes to This Privacy Policy</h2>
+<p>We may update this Privacy Policy periodically to reflect changes to Chyve&#x27;s services, technology, or legal requirements.</p>
+<p>When changes are made, we will update the &quot;Last Updated&quot; date at the top of this document.</p>
+<p>Continued use of Chyve after an updated policy becomes effective constitutes acceptance of the revised policy, to the extent permitted by applicable law.</p>
+<h2>12. Contact Information</h2>
+<p>If you have questions, concerns, or requests regarding this Privacy Policy or the handling of your personal information, please contact us:</p>
+<p>Service: Chyve<br>Website: https://chyve.app<br>Privacy Contact Email: [YOUR OFFICIAL SUPPORT EMAIL]</p>
+    </article>
+  </main>`;
+}
 function render(scrollTop){
   const token = viewToken();
   const navigated = token !== lastViewToken;
@@ -1021,11 +1135,13 @@ function render(scrollTop){
   viewShouldAnimate = navigated;
   if(scrollTop === undefined) scrollTop = navigated;
   const root = document.getElementById('root');
+  document.title = screen === 'privacy' ? 'Privacy Policy — Chyve' : 'Chyve — learn to cook, one dish a day';
   if(screen==='landing'){
     if(!window.ChyveLanding || !window.ChyveLanding.mount(root)) root.innerHTML = renderLanding();
   } else {
     if(window.ChyveLanding) window.ChyveLanding.unmount();
-    if(screen==='login') root.innerHTML = renderAuth('login');
+    if(screen==='privacy') root.innerHTML = renderPrivacy();
+    else if(screen==='login') root.innerHTML = renderAuth('login');
     else if(screen==='signup') root.innerHTML = renderAuth('signup');
     else if(screen==='app') root.innerHTML = renderApp();
   }
@@ -1055,6 +1171,7 @@ function navSnapshot(){
 }
 const ROUTE_VIEWS = new Set(['home','path','browse','shop','schedule','challenges','leaderboard','groups','upload','profile','admin']);
 function routeForSnapshot(snap){
+  if(snap.screen === 'privacy') return '/privacy';
   if(snap.screen === 'login') return '/login';
   if(snap.screen === 'signup') return '/signup';
   if(snap.screen !== 'app') return '/';
@@ -1068,6 +1185,7 @@ function snapshotFromLocation(){
   });
   const route = (parts[0] || '').toLowerCase();
   if(!route) return { chyve:1, screen:'landing', appView:'home' };
+  if(route === 'privacy') return { chyve:1, screen:'privacy', appView:'home' };
   if(route === 'login' || route === 'signup') return { chyve:1, screen:route, appView:'home' };
   if(ROUTE_VIEWS.has(route)) return {
     chyve:1, screen:'app', appView:route,
@@ -1119,7 +1237,7 @@ window.addEventListener('popstate', function(e){
     // Signed out: Back can't return to the signed-in app.
     st = { chyve: 1, screen: 'landing' };
     history.replaceState(st, '');
-  } else if(currentUser && st.screen !== 'app'){
+  } else if(currentUser && st.screen !== 'app' && st.screen !== 'privacy'){
     // Signed in: Back shouldn't drop you onto the landing / login pages.
     st = navSnapshot();
     st.screen = 'app';

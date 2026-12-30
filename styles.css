@@ -884,3 +884,18 @@ h3.section-title{font-size:1rem;margin-bottom:14px;letter-spacing:-0.02em;}
 @media(max-width:520px){.home-welcome{padding:21px 17px;}.home-quick-stats{gap:6px;}.home-quick-stats>div{min-width:0;flex:1;padding:9px 7px;}.home-section-head{align-items:flex-start;flex-direction:column;}.home-section-link{padding:0;}.home-recipe-image{height:105px;}.shop-hero:after{display:none;}.shop-page .cosmetic-card{padding:10px;}.shop-page .cosmetic-card .btn{grid-column:auto;width:100%;}}
 @media(prefers-reduced-motion:reduce){.streak-flame,.shop-streak-flame,.completion-preview-particle,.completion-preview>i{animation:none!important;}}
 .home-quick-stats>div>span.home-stat-flame{width:17px;height:20px;justify-self:center;background:linear-gradient(155deg,#ffd15d,#ee652e 68%,#bc361f);clip-path:polygon(50% 0,64% 24%,62% 41%,77% 32%,93% 53%,93% 71%,82% 89%,67% 100%,31% 100%,15% 87%,7% 68%,11% 49%,28% 28%,35% 13%,44% 36%);}
+
+/* Public privacy policy */
+.privacy-page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 20px 64px;
+  color: #252923;
+  font: 16px/1.65 system-ui, sans-serif;
+}
+.privacy-page a { color: #286446; }
+.privacy-page h1, .privacy-page h2, .privacy-page h3 { line-height: 1.25; }
+.privacy-page h1 { margin-bottom: 12px; }
+.privacy-page h2 { margin-top: 36px; }
+.privacy-page h3 { margin-top: 24px; }
+.privacy-page .dates { color: #51584f; }

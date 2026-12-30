@@ -177,7 +177,7 @@
   <div class="wrap">
     <a class="brand" href="#top"><span data-mark="22"></span>Chyve</a>
     <span>Grow your cooking, one dish at a time.</span>
-    <nav aria-label="Footer"><a href="#features">Features</a><a href="#levels">Levels</a><a href="#login" data-go="login">Log in</a></nav>
+    <nav aria-label="Footer"><a href="#features">Features</a><a href="#levels">Levels</a><a href="#login" data-go="login">Log in</a><a href="/privacy">Privacy</a></nav>
   </div>
 </footer>
 `;
